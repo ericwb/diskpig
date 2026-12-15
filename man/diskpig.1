@@ -8,7 +8,7 @@ diskpig \- Show how full your disk is, and the files hogging it.
 .ie \n(.g .ds Aq \(aq
 .el .ds Aq '
 .SH SYNOPSIS
-\fBdiskpig\fR [\fB\-n\fR|\fB\-\-num\fR] [\fB\-d\fR|\fB\-\-dirs\fR] [\fB\-\-depth\fR] [\fB\-f\fR|\fB\-\-filter\fR] [\fB\-x\fR|\fB\-\-one\-file\-system\fR] [\fB\-\-apparent\fR] [\fB\-p\fR|\fB\-\-full\-paths\fR] [\fB\-\-no\-color\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fIPATH\fR] 
+\fBdiskpig\fR [\fB\-n\fR|\fB\-\-num\fR] [\fB\-d\fR|\fB\-\-dirs\fR] [\fB\-\-depth\fR] [\fB\-f\fR|\fB\-\-filter\fR] [\fB\-x\fR|\fB\-\-one\-file\-system\fR] [\fB\-\-apparent\fR] [\fB\-\-no\-color\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fIPATH\fR] 
 .ie \n(.g .ds Aq \(aq
 .el .ds Aq '
 .SH DESCRIPTION
@@ -35,9 +35,6 @@ Stay on PATH\*(Aqs filesystem; don\*(Aqt descend into other mounts
 \fB\-\-apparent\fR
 Measure apparent size (file length) instead of disk space used
 .TP
-\fB\-p\fR, \fB\-\-full\-paths\fR
-Show full paths instead of shortening them to fit the terminal
-.TP
 \fB\-\-no\-color\fR
 Disable colors
 .TP
@@ -60,7 +57,7 @@ Hard\-linked files are counted once and symlinks are never followed. A directory
 .PP
 Directories diskpig can\*(Aqt read are skipped and counted. Run with sudo to include them. On macOS, protected folders such as Mail and Messages also need Full Disk Access for your terminal.
 .PP
-In a terminal, long paths are shortened to fit; pass \-\-full\-paths to see them whole. Paths are also links: in terminals that support them, such as Ghostty, iTerm2, WezTerm and kitty, cmd\-click (macOS) or ctrl\-click opens the file or folder. Piped or redirected output always has full paths and no links.
+Paths are links: in terminals that support them, such as Ghostty, iTerm2, WezTerm and kitty, cmd\-click (macOS) or ctrl\-click opens the file or folder.
 .PP
 Set NO_COLOR or pass \-\-no\-color to turn off colors.
 .SH EXAMPLES
@@ -82,6 +79,3 @@ Only files with ".iso" in their name
 .TP
 \fBdiskpig \-x /\fR
 Stay on the root filesystem
-.TP
-\fBdiskpig \-p | less\fR
-Full paths, for copying or paging

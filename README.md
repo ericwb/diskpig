@@ -6,16 +6,16 @@ A small disk-usage CLI, the sibling of [mempig](https://github.com/ericwb/mempig
 🐷 diskpig  v0.1.0
 
   Disk    ████████████████████████████████████████████▌·····  409.9G / 460.4G  89%
-          free 50.5G  ·  scanned ~ in 7.1s: 1,256,033 files, 305.7G
+          free 50.5G  ·  scanned ~ in 5.8s: 1,256,163 files, 305.7G
 
   The pigs  (top 5 files, 79.7G)
 
     #     SIZE      %      AGE                PATH
     1    27.4G   5.9%      now  ████████████  ~/.colima/_lima/colima/diffdisk 🐷🐷🐷
-    2    17.4G   3.8%      8mo  ███████▋····  ~/.lmstudio/models/…/gemma-4-31B-it-Q4_K_M.gguf 🐷🐷
-    3    11.3G   2.4%       1y  ████▉·······  ~/.lmstudio/models/…/gpt-oss-20b-MXFP4.gguf 🐷🐷
-    4     8.0G   1.7%      7mo  ███▌········  ~/Virtual Machines.localized/…/Ubuntu.vmem 🐷
-    5     5.0G   1.1%      8mo  ██▏·········  ~/.lmstudio/models/…/gemma-4-E4B-it-Q4_K_M.gguf 🐷
+    2    17.4G   3.8%      8mo  ███████▋····  ~/.lmstudio/models/lmstudio-community/gemma-4-31B-it-GGUF/gemma-4-31B-it-Q4_K_M.gguf 🐷🐷
+    3    15.6G   3.4%      8mo  ██████▊·····  ~/.lmstudio/models/lmstudio-community/gemma-4-26B-A4B-it-GGUF/gemma-4-26B-A4B-it-Q4_K_M.gguf 🐷🐷
+    4    11.3G   2.4%       1y  ████▉·······  ~/.lmstudio/models/lmstudio-community/gpt-oss-20b-GGUF/gpt-oss-20b-MXFP4.gguf 🐷🐷
+    5     8.0G   1.7%      7mo  ███▌········  ~/Virtual Machines.localized/Ubuntu 64-bit Arm 24.04.4.vmwarevm/Ubuntu 64-bit Arm 24.04.4-8931dc79.vmem 🐷
 ```
 
 It's a single native Rust binary for macOS and Linux. The directory walk runs in parallel, so a home directory with a million files takes a few seconds.
@@ -59,11 +59,10 @@ cargo build --release && cp target/release/diskpig ~/.local/bin/
 | `diskpig -d -f .mp4` | Which folders hold the most `.mp4` files |
 | `diskpig -x /` | Stay on one filesystem; don't descend into other mounts |
 | `diskpig --apparent` | Measure file lengths instead of disk space used |
-| `diskpig -p` | Show full paths instead of shortening them to fit |
 
 The AGE column shows when each file was last modified, which helps spot old downloads and stale VM images. In `-d` mode it becomes FILES, the number of files under each folder.
 
-Long paths are shortened to fit the terminal, but every path is also a link: in terminals that support them (Ghostty, iTerm2, WezTerm, kitty) Cmd-click on macOS or Ctrl-click elsewhere opens the file, or the folder in Finder. Use `-p` to print paths in full. Piped or redirected output (`diskpig > big.txt`) always has full paths and no links.
+Paths are always shown in full, so you can copy them. They are also links: in terminals that support them (Ghostty, iTerm2, WezTerm, kitty), hold Cmd on macOS or Ctrl elsewhere and click a path to open the file, or the folder in Finder.
 
 Pig snouts mark heavy hitters: 🐷 at 0.5% or more of the disk, 🐷🐷 at 2% or more, 🐷🐷🐷 at 5% or more.
 

@@ -34,11 +34,9 @@ const NOTES: &[&str] = &[
     "Directories diskpig can't read are skipped and counted. Run with sudo to \
      include them. On macOS, protected folders such as Mail and Messages also \
      need Full Disk Access for your terminal.",
-    "In a terminal, long paths are shortened to fit; pass --full-paths to see \
-     them whole. Paths are also links: in terminals that support them, such \
-     as Ghostty, iTerm2, WezTerm and kitty, cmd-click (macOS) or ctrl-click \
-     opens the file or folder. Piped or redirected output always has full \
-     paths and no links.",
+    "Paths are links: in terminals that support them, such as Ghostty, \
+     iTerm2, WezTerm and kitty, cmd-click (macOS) or ctrl-click opens the \
+     file or folder.",
     "Set NO_COLOR or pass --no-color to turn off colors.",
 ];
 
@@ -61,7 +59,6 @@ const EXAMPLES: &[(&str, &str)] = &[
         "Only files with \".iso\" in their name",
     ),
     ("diskpig -x /", "Stay on the root filesystem"),
-    ("diskpig -p | less", "Full paths, for copying or paging"),
 ];
 
 fn after_long_help() -> String {
@@ -119,9 +116,6 @@ struct Cli {
     /// Measure apparent size (file length) instead of disk space used
     #[arg(long)]
     apparent: bool,
-    /// Show full paths instead of shortening them to fit the terminal
-    #[arg(short = 'p', long)]
-    full_paths: bool,
     /// Disable colors
     #[arg(long)]
     no_color: bool,
@@ -130,7 +124,7 @@ struct Cli {
 // ------------------------------------------------------------------ formatting
 
 static COLOR: AtomicBool = AtomicBool::new(false);
-/// Output is a terminal: shorten paths to fit and make them clickable.
+/// Output is a terminal: make paths clickable.
 static TTY: AtomicBool = AtomicBool::new(false);
 
 fn paint(code: &str, s: &str) -> String {
@@ -236,16 +230,6 @@ fn term_width() -> usize {
         .ok()
         .and_then(|c| c.parse().ok())
         .unwrap_or(100)
-}
-
-/// Shorten from the left, since the end of a path is the interesting part.
-fn truncate_left(s: &str, width: usize) -> String {
-    let n = s.chars().count();
-    if n <= width {
-        s.to_string()
-    } else {
-        "…".to_string() + &s.chars().skip(n - width + 1).collect::<String>()
-    }
 }
 
 /// Show paths under $HOME as ~/...
@@ -751,8 +735,6 @@ fn render(cli: &Cli, root: &Path, disk: Option<&DiskInfo>, scan: &Scan, took: Du
     out.push(String::new());
 
     let small_bw = cols.saturating_sub(90).clamp(6, 12);
-    let path_w = cols.saturating_sub(34 + small_bw + 8).max(20);
-    let shorten = TTY.load(Ordering::Relaxed) && !cli.full_paths;
     let col4 = if cli.dirs { "FILES" } else { "AGE" };
     out.push(dim(&format!(
         "  {:>3}  {:>7}  {:>5}  {col4:>7}  {:small_bw$}  PATH",
@@ -782,9 +764,6 @@ fn render(cli: &Cli, root: &Path, disk: Option<&DiskInfo>, scan: &Scan, took: Du
         let mut p = display_path(&h.path, home);
         if cli.dirs && h.path != root {
             p.push('/');
-        }
-        if shorten {
-            p = truncate_left(&p, path_w);
         }
         if cli.dirs && h.path == root {
             p += " (files directly here)";
@@ -936,13 +915,6 @@ mod tests {
         }
         assert_eq!(bar(1.0, 4), "████");
         assert_eq!(bar(0.5, 4), "██··");
-    }
-
-    #[test]
-    fn truncate_keeps_the_end() {
-        assert_eq!(truncate_left("~/a/b.iso", 20), "~/a/b.iso");
-        assert_eq!(truncate_left("~/Downloads/big.iso", 10), "…s/big.iso");
-        assert_eq!(truncate_left("~/Downloads/big.iso", 10).chars().count(), 10);
     }
 
     #[test]
