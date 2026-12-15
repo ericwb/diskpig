@@ -34,6 +34,11 @@ const NOTES: &[&str] = &[
     "Directories diskpig can't read are skipped and counted. Run with sudo to \
      include them. On macOS, protected folders such as Mail and Messages also \
      need Full Disk Access for your terminal.",
+    "In a terminal, long paths are shortened to fit; pass --full-paths to see \
+     them whole. Paths are also links: in terminals that support them, such \
+     as Ghostty, iTerm2, WezTerm and kitty, cmd-click (macOS) or ctrl-click \
+     opens the file or folder. Piped or redirected output always has full \
+     paths and no links.",
     "Set NO_COLOR or pass --no-color to turn off colors.",
 ];
 
@@ -56,6 +61,7 @@ const EXAMPLES: &[(&str, &str)] = &[
         "Only files with \".iso\" in their name",
     ),
     ("diskpig -x /", "Stay on the root filesystem"),
+    ("diskpig -p | less", "Full paths, for copying or paging"),
 ];
 
 fn after_long_help() -> String {
@@ -113,6 +119,9 @@ struct Cli {
     /// Measure apparent size (file length) instead of disk space used
     #[arg(long)]
     apparent: bool,
+    /// Show full paths instead of shortening them to fit the terminal
+    #[arg(short = 'p', long)]
+    full_paths: bool,
     /// Disable colors
     #[arg(long)]
     no_color: bool,
@@ -121,6 +130,8 @@ struct Cli {
 // ------------------------------------------------------------------ formatting
 
 static COLOR: AtomicBool = AtomicBool::new(false);
+/// Output is a terminal: shorten paths to fit and make them clickable.
+static TTY: AtomicBool = AtomicBool::new(false);
 
 fn paint(code: &str, s: &str) -> String {
     if COLOR.load(Ordering::Relaxed) {
@@ -249,6 +260,28 @@ fn display_path(path: &Path, home: Option<&Path>) -> String {
         }
     }
     path.display().to_string()
+}
+
+/// Wrap text in an OSC 8 hyperlink to a local file, so terminals that
+/// support it (Ghostty, iTerm2, WezTerm, kitty, ...) open it on click.
+fn link(path: &Path, text: &str) -> String {
+    if !TTY.load(Ordering::Relaxed) {
+        return text.to_string();
+    }
+    format!("\x1b]8;;{}\x1b\\{text}\x1b]8;;\x1b\\", file_url(path))
+}
+
+/// file:// URL for an absolute path, percent-encoding anything unsafe.
+fn file_url(path: &Path) -> String {
+    let mut url = String::from("file://");
+    for &b in path.as_os_str().as_bytes() {
+        if b.is_ascii_alphanumeric() || b"/-._~".contains(&b) {
+            url.push(b as char);
+        } else {
+            url += &format!("%{b:02X}");
+        }
+    }
+    url
 }
 
 /// Dim the directory part of a path, leaving the last component plain.
@@ -719,6 +752,7 @@ fn render(cli: &Cli, root: &Path, disk: Option<&DiskInfo>, scan: &Scan, took: Du
 
     let small_bw = cols.saturating_sub(90).clamp(6, 12);
     let path_w = cols.saturating_sub(34 + small_bw + 8).max(20);
+    let shorten = TTY.load(Ordering::Relaxed) && !cli.full_paths;
     let col4 = if cli.dirs { "FILES" } else { "AGE" };
     out.push(dim(&format!(
         "  {:>3}  {:>7}  {:>5}  {col4:>7}  {:small_bw$}  PATH",
@@ -746,10 +780,14 @@ fn render(cli: &Cli, root: &Path, disk: Option<&DiskInfo>, scan: &Scan, took: Du
             0
         });
         let mut p = display_path(&h.path, home);
+        if cli.dirs && h.path != root {
+            p.push('/');
+        }
+        if shorten {
+            p = truncate_left(&p, path_w);
+        }
         if cli.dirs && h.path == root {
             p += " (files directly here)";
-        } else if cli.dirs {
-            p.push('/');
         }
         let line = format!(
             "  {:>3}  {}  {:>4.1}%  {col4:>7}  {}  {} {snouts}",
@@ -757,7 +795,7 @@ fn render(cli: &Cli, root: &Path, disk: Option<&DiskInfo>, scan: &Scan, took: Du
             bold(&format!("{:>7}", human(h.size))),
             pf * 100.0,
             pink(&bar(h.size as f64 / biggest, small_bw)),
-            paint_path(&truncate_left(&p, path_w)),
+            link(&h.path, &paint_path(&p)),
         );
         out.push(line.trim_end().to_string());
     }
@@ -772,6 +810,7 @@ fn render(cli: &Cli, root: &Path, disk: Option<&DiskInfo>, scan: &Scan, took: Du
 
 fn main() {
     let cli = Cli::parse();
+    TTY.store(io::stdout().is_terminal(), Ordering::Relaxed);
     COLOR.store(
         io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none() && !cli.no_color,
         Ordering::Relaxed,
@@ -904,6 +943,18 @@ mod tests {
         assert_eq!(truncate_left("~/a/b.iso", 20), "~/a/b.iso");
         assert_eq!(truncate_left("~/Downloads/big.iso", 10), "…s/big.iso");
         assert_eq!(truncate_left("~/Downloads/big.iso", 10).chars().count(), 10);
+    }
+
+    #[test]
+    fn file_urls_are_encoded() {
+        assert_eq!(
+            file_url(Path::new("/Users/pig/Virtual Machines/a#1.vmem")),
+            "file:///Users/pig/Virtual%20Machines/a%231.vmem"
+        );
+        assert_eq!(
+            file_url(Path::new("/tmp/caf\u{e9}")),
+            "file:///tmp/caf%C3%A9"
+        );
     }
 
     #[test]

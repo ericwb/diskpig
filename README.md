@@ -59,8 +59,11 @@ cargo build --release && cp target/release/diskpig ~/.local/bin/
 | `diskpig -d -f .mp4` | Which folders hold the most `.mp4` files |
 | `diskpig -x /` | Stay on one filesystem; don't descend into other mounts |
 | `diskpig --apparent` | Measure file lengths instead of disk space used |
+| `diskpig -p` | Show full paths instead of shortening them to fit |
 
 The AGE column shows when each file was last modified, which helps spot old downloads and stale VM images. In `-d` mode it becomes FILES, the number of files under each folder.
+
+Long paths are shortened to fit the terminal, but every path is also a link: in terminals that support them (Ghostty, iTerm2, WezTerm, kitty) Cmd-click on macOS or Ctrl-click elsewhere opens the file, or the folder in Finder. Use `-p` to print paths in full. Piped or redirected output (`diskpig > big.txt`) always has full paths and no links.
 
 Pig snouts mark heavy hitters: 🐷 at 0.5% or more of the disk, 🐷🐷 at 2% or more, 🐷🐷🐷 at 5% or more.
 
