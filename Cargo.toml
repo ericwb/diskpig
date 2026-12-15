@@ -1,0 +1,23 @@
+[package]
+name = "diskpig"
+# Placeholder: the real version comes from the release tag (see the release
+# workflow and the Homebrew formula). Don't bump this by hand.
+version = "0.0.0-dev"
+edition = "2024"
+rust-version = "1.85"
+description = "Show how full your disk is, and the files hogging it."
+license = "GPL-3.0-only"
+repository = "https://github.com/ericwb/diskpig"
+
+[dependencies]
+clap = { version = "4.5", features = ["derive"] }
+libc = "0.2"
+
+[dev-dependencies]
+clap_mangen = "0.3"
+roff = "1"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

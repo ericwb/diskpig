@@ -1,0 +1,79 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH diskpig 1  "diskpig " 
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH NAME
+diskpig \- Show how full your disk is, and the files hogging it.
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH SYNOPSIS
+\fBdiskpig\fR [\fB\-n\fR|\fB\-\-num\fR] [\fB\-d\fR|\fB\-\-dirs\fR] [\fB\-\-depth\fR] [\fB\-f\fR|\fB\-\-filter\fR] [\fB\-x\fR|\fB\-\-one\-file\-system\fR] [\fB\-\-apparent\fR] [\fB\-\-no\-color\fR] [\fB\-h\fR|\fB\-\-help\fR] [\fIPATH\fR] 
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH DESCRIPTION
+Show how full your disk is, and the files hogging it.
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH OPTIONS
+.TP
+\fB\-n\fR, \fB\-\-num\fR \fI<NUM>\fR [default: 10]
+How many pigs to show
+.TP
+\fB\-d\fR, \fB\-\-dirs\fR
+Rank directories by total size instead of single files
+.TP
+\fB\-\-depth\fR \fI<N>\fR [default: 1]
+With \-\-dirs, how many levels below PATH to rank
+.TP
+\fB\-f\fR, \fB\-\-filter\fR \fI<TEXT>\fR
+Only count files whose name contains this text (case\-insensitive)
+.TP
+\fB\-x\fR, \fB\-\-one\-file\-system\fR
+Stay on PATH\*(Aqs filesystem; don\*(Aqt descend into other mounts
+.TP
+\fB\-\-apparent\fR
+Measure apparent size (file length) instead of disk space used
+.TP
+\fB\-\-no\-color\fR
+Disable colors
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)
+.TP
+[\fIPATH\fR]
+Where to look (default: your home directory)
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.SH NOTES
+.PP
+Sizes are the disk space a file actually takes up (its allocated blocks), so sparse files such as VM and Docker disk images show their real footprint. Pass \-\-apparent to measure file lengths instead.
+.PP
+Pig snouts mark heavy hitters: one at 0.5% or more of the disk, two at 2% or more, three at 5% or more.
+.PP
+Hard\-linked files are counted once and symlinks are never followed. A directory reachable by two paths (macOS firmlinks, bind mounts) is scanned once.
+.PP
+"Used" disk space is everything that isn\*(Aqt available to you. On macOS that includes the other APFS volumes sharing the container, as Finder shows it; on Linux it includes blocks reserved for root.
+.PP
+Directories diskpig can\*(Aqt read are skipped and counted. Run with sudo to include them. On macOS, protected folders such as Mail and Messages also need Full Disk Access for your terminal.
+.PP
+Set NO_COLOR or pass \-\-no\-color to turn off colors.
+.SH EXAMPLES
+.TP
+\fBdiskpig\fR
+The 10 biggest files in your home directory
+.TP
+\fBsudo diskpig \-n 25 /\fR
+The 25 biggest files on the whole system
+.TP
+\fBdiskpig \-d\fR
+Which folders in your home directory are biggest
+.TP
+\fBdiskpig \-d \-\-depth 2 ~/Library\fR
+Biggest folders up to two levels down
+.TP
+\fBdiskpig \-f .iso ~/Downloads\fR
+Only files with ".iso" in their name
+.TP
+\fBdiskpig \-x /\fR
+Stay on the root filesystem
