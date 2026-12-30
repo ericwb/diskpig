@@ -381,6 +381,41 @@ fn is_virtual(path: &Path) -> bool {
     skip.iter().any(|s| path == Path::new(s))
 }
 
+/// Listing an iCloud folder that isn't on this Mac would make macOS download
+/// it. Turn that off for this thread: such folders then fail with EDEADLK.
+#[cfg(target_os = "macos")]
+fn leave_icloud_alone() {
+    // From <sys/resource.h>; the libc crate doesn't have them.
+    const IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES: libc::c_int = 3;
+    const IOPOL_SCOPE_THREAD: libc::c_int = 1;
+    const IOPOL_MATERIALIZE_DATALESS_FILES_OFF: libc::c_int = 1;
+    unsafe extern "C" {
+        fn setiopolicy_np(
+            iotype: libc::c_int,
+            scope: libc::c_int,
+            policy: libc::c_int,
+        ) -> libc::c_int;
+    }
+    // SAFETY: sets an I/O policy for the calling thread only. If it fails we
+    // scan as before.
+    unsafe {
+        setiopolicy_np(
+            IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES,
+            IOPOL_SCOPE_THREAD,
+            IOPOL_MATERIALIZE_DATALESS_FILES_OFF,
+        );
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn leave_icloud_alone() {}
+
+/// An iCloud folder that isn't downloaded: it takes up no space here, so it
+/// isn't one we failed to read.
+fn not_downloaded(e: &io::Error) -> bool {
+    cfg!(target_os = "macos") && e.raw_os_error() == Some(libc::EDEADLK)
+}
+
 impl Walk<'_> {
     fn size(&self, meta: &std::fs::Metadata) -> u64 {
         if self.opts.apparent {
@@ -433,17 +468,27 @@ impl Walk<'_> {
     }
 
     fn visit(&self, dir: &Path, t: &mut Tally) {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            t.unreadable += 1;
-            return;
+        let entries = match std::fs::read_dir(dir) {
+            Ok(entries) => entries,
+            Err(e) => {
+                if !not_downloaded(&e) {
+                    t.unreadable += 1;
+                }
+                return;
+            }
         };
         t.dirs += 1;
         let mut subdirs = Vec::new();
         let (mut here_bytes, mut here_files, mut all_bytes, mut all_files) = (0, 0, 0, 0);
         for entry in entries {
-            let Ok(entry) = entry else {
-                t.unreadable += 1;
-                continue;
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(e) => {
+                    if !not_downloaded(&e) {
+                        t.unreadable += 1;
+                    }
+                    continue;
+                }
             };
             // DirEntry::metadata doesn't follow symlinks.
             let Ok(meta) = entry.metadata() else {
@@ -596,7 +641,14 @@ fn scan(root: &Path, opts: &ScanOpts, show_progress: bool) -> io::Result<Scan> {
                 let _ = err.flush();
             });
         }
-        let workers: Vec<_> = (0..threads).map(|_| s.spawn(|| walk.work())).collect();
+        let workers: Vec<_> = (0..threads)
+            .map(|_| {
+                s.spawn(|| {
+                    leave_icloud_alone();
+                    walk.work()
+                })
+            })
+            .collect();
         let tallies = workers.into_iter().map(|w| w.join().unwrap()).collect();
         done.store(true, Ordering::Relaxed);
         tallies
@@ -1052,6 +1104,27 @@ mod tests {
         let scan = scan(&f, &opts(10), false).unwrap();
         assert_eq!(scan.hits.len(), 1);
         assert_eq!(scan.hits[0].size, 123);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn worker_threads_do_not_download_icloud_folders() {
+        unsafe extern "C" {
+            fn getiopolicy_np(iotype: libc::c_int, scope: libc::c_int) -> libc::c_int;
+        }
+        // On a thread of its own: the policy is per thread.
+        let (before, after) = std::thread::spawn(|| {
+            // SAFETY: reads this thread's I/O policy (type 3, thread scope).
+            let before = unsafe { getiopolicy_np(3, 1) };
+            leave_icloud_alone();
+            (before, unsafe { getiopolicy_np(3, 1) })
+        })
+        .join()
+        .unwrap();
+        assert_ne!(before, 1, "materialisation was already off");
+        assert_eq!(after, 1, "materialisation should be off");
+        assert!(not_downloaded(&io::Error::from_raw_os_error(libc::EDEADLK)));
+        assert!(!not_downloaded(&io::Error::from_raw_os_error(libc::EACCES)));
     }
 
     #[test]
