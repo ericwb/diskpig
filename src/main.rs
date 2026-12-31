@@ -375,6 +375,8 @@ struct Walk<'a> {
     wake: Condvar,
     seen_dirs: Mutex<HashSet<(u64, u64)>>,
     seen_links: Mutex<HashSet<(u64, u64)>>,
+    /// With a filter: hard-linked files already reported under a matching name.
+    matched_links: Mutex<HashSet<(u64, u64)>>,
     progress_files: AtomicU64,
     progress_bytes: AtomicU64,
 }
@@ -464,18 +466,15 @@ impl Walk<'_> {
                 }
                 continue;
             }
-            if meta.nlink() > 1
-                && !self
-                    .seen_links
-                    .lock()
-                    .unwrap()
-                    .insert((meta.dev(), meta.ino()))
-            {
-                continue;
-            }
+            // A hard-linked file counts once, under whichever name comes first.
+            let linked = meta.nlink() > 1;
+            let id = (meta.dev(), meta.ino());
+            let first = !linked || self.seen_links.lock().unwrap().insert(id);
             let size = self.size(&meta);
-            all_files += 1;
-            all_bytes += size;
+            if first {
+                all_files += 1;
+                all_bytes += size;
+            }
             if let Some(f) = &self.opts.filter {
                 if !entry
                     .file_name()
@@ -485,6 +484,13 @@ impl Walk<'_> {
                 {
                     continue;
                 }
+                // That first name may not be one that matches, so with a
+                // filter it is reported under the first name that does.
+                if linked && !self.matched_links.lock().unwrap().insert(id) {
+                    continue;
+                }
+            } else if !first {
+                continue;
             }
             here_files += 1;
             here_bytes += size;
@@ -576,6 +582,7 @@ fn scan(root: &Path, opts: &ScanOpts, show_progress: bool) -> io::Result<Scan> {
         wake: Condvar::new(),
         seen_dirs: Mutex::new(HashSet::from([(meta.dev(), meta.ino())])),
         seen_links: Mutex::new(HashSet::new()),
+        matched_links: Mutex::new(HashSet::new()),
         progress_files: AtomicU64::new(0),
         progress_bytes: AtomicU64::new(0),
     };
@@ -1051,6 +1058,30 @@ mod tests {
         let total: u64 = scan.hits.iter().map(|h| h.size).sum();
         assert!(total < 5000, "hardlink counted twice or symlink followed");
         assert!(!names(&scan, &s.0).iter().any(|n| n.contains("elsewhere")));
+    }
+
+    #[test]
+    fn filter_finds_hardlinks_by_any_name() {
+        let s = Scratch::new("linkfilter");
+        // Whichever name the directory lists first, each file has one that
+        // matches and one that doesn't.
+        for i in 0..20 {
+            let log = s.file(&format!("f{i}.log"), 1000 + i);
+            fs::hard_link(&log, s.0.join(format!("g{i}.txt"))).unwrap();
+            fs::hard_link(&log, s.0.join(format!("h{i}.txt"))).unwrap();
+        }
+        for filter in [".txt", ".log"] {
+            let mut o = opts(100);
+            o.filter = Some(filter.into());
+            let scan = scan(&s.0, &o, false).unwrap();
+            assert_eq!(scan.files, 20, "{filter}");
+            assert_eq!(scan.hits.len(), 20, "{filter}");
+            assert!(names(&scan, &s.0).iter().all(|n| n.ends_with(filter)));
+
+            o.dirs_depth = Some(1);
+            let dirs = super::scan(&s.0, &o, false).unwrap();
+            assert_eq!((dirs.hits[0].files, dirs.hits[0].size), (20, 20_190));
+        }
     }
 
     #[test]
