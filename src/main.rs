@@ -232,6 +232,14 @@ fn term_width() -> usize {
         .unwrap_or(100)
 }
 
+/// A file name can hold anything, including escape sequences and newlines that
+/// would redraw the terminal or fake a row. Show those as "?".
+fn printable(s: &str) -> String {
+    s.chars()
+        .map(|c| if c.is_control() { '?' } else { c })
+        .collect()
+}
+
 /// Show paths under $HOME as ~/...
 fn display_path(path: &Path, home: Option<&Path>) -> String {
     if let Some(home) = home {
@@ -239,11 +247,11 @@ fn display_path(path: &Path, home: Option<&Path>) -> String {
             return if rest.as_os_str().is_empty() {
                 "~".into()
             } else {
-                format!("~/{}", rest.display())
+                printable(&format!("~/{}", rest.display()))
             };
         }
     }
-    path.display().to_string()
+    printable(&path.display().to_string())
 }
 
 /// Wrap text in an OSC 8 hyperlink to a local file, so terminals that
@@ -942,6 +950,28 @@ mod tests {
             "/Users/piglet"
         );
         assert_eq!(display_path(Path::new("/tmp"), None), "/tmp");
+    }
+
+    #[test]
+    fn control_characters_are_replaced() {
+        assert_eq!(printable("firefox"), "firefox");
+        assert_eq!(printable("Café 🐷"), "Café 🐷");
+        assert_eq!(
+            printable("zz\x1b[31mEVIL\r\nfake row\x07\u{9b}"),
+            "zz?[31mEVIL??fake row??"
+        );
+    }
+
+    #[test]
+    fn paths_are_shown_without_control_characters() {
+        let home = Path::new("/Users/pig");
+        assert_eq!(
+            display_path(Path::new("/Users/pig/a\nb\x1b[31m.bin"), Some(home)),
+            "~/a?b?[31m.bin"
+        );
+        assert_eq!(display_path(Path::new("/tmp/a\rb"), None), "/tmp/a?b");
+        // The link still points at the real file.
+        assert_eq!(file_url(Path::new("/tmp/a\nb")), "file:///tmp/a%0Ab");
     }
 
     #[test]
